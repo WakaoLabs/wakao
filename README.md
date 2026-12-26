@@ -28,3 +28,7 @@ WAKAO T가 안정되면 같은 애드온에 두 서비스를 추가할 계획입
 
 - **WUPANG EATS · 와팡이츠** — 물과 빵 등 음식 주문
 - **WAMONG · 와몽** — 전문기술 제작과 마법부여 의뢰
+
+## 개발 자료
+
+[Wuber 사용 흐름과 WAKAO T 설계 노트](docs/Wuber-analysis.md) · [모듈 211개 색인](docs/Wuber-index.md)
