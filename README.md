@@ -29,6 +29,14 @@ WAKAO T가 안정되면 같은 애드온에 두 서비스를 추가할 계획입
 - **WUPANG EATS · 와팡이츠** — 물과 빵 등 음식 주문
 - **WAMONG · 와몽** — 전문기술 제작과 마법부여 의뢰
 
-## 개발 자료
+## 개발 문서
 
-[Wuber 사용 흐름과 WAKAO T 설계 노트](docs/Wuber-analysis.md) · [모듈 211개 색인](docs/Wuber-index.md)
+현재 문서는 구현 전 설계 초안입니다. 요금, 예약, 평점 정책과 통신 제약은 검증 결과에 따라 조정합니다.
+
+| 분야 | 문서 |
+| --- | --- |
+| 기획 | [서비스 기획서](docs/planning/PRD.md) · [기능 명세서](docs/planning/FEATURES.md) · [로드맵](docs/planning/ROADMAP.md) |
+| 설계 | [아키텍처](docs/architecture/OVERVIEW.md) · [기술 명세서](docs/architecture/TECH-SPEC.md) |
+| 데이터 | [통신 프로토콜](docs/architecture/NETWORK.md) · [데이터 모델](docs/architecture/DATABASE.md) · [신뢰성과 오작동 방지](docs/architecture/SECURITY.md) |
+| 디자인 | [사용 흐름](docs/design/UI-UX.md) · [디자인 시스템](docs/design/DESIGN-SYSTEM.md) |
+| 검증 | [테스트 계획](docs/QA/TEST-PLAN.md) |
