@@ -4,6 +4,10 @@
 
 **개발 준비 중** · 아직 설치하거나 게임에서 사용할 수 있는 버전은 없습니다.
 
+<p align="center">
+  <img src="docs/public/images/Wakao-Ultra-Home-v2.png" width="400" alt="와카오 T, 와팡이츠, 와몽 아이콘이 있는 Wakao 홈 화면 시안">
+</p>
+
 ## 첫 프로젝트 · WAKAO T
 
 승객은 목적지별 요금을 비교하고, 기사는 여러 명의 소환 요청을 순서대로 처리할 수 있도록 설계하고 있습니다.
