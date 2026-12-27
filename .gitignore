@@ -1,9 +1,6 @@
-# Local research and reference material
-/docs/research/
-
-# Internal planning, design and test documents
-/docs/architecture/
-/docs/design/
-/docs/QA/
-/docs/planning/*
-!/docs/planning/ROADMAP.md
+# Only public documents belong in this repository.
+/docs/*
+!/docs/public/
+# Local QA and packaging output
+/WakaoLab/
+/dist/
