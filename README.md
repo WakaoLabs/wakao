@@ -221,26 +221,11 @@ WoW Forever 한국어 클라이언트에서 **소환과 차원문을 요청**하
 
 <a name="기록과-피드백"></a>
 
-## 🛠️ 문제 신고와 테스트
+## 🛠️ 문제 신고
 
 [GitHub에 문제 신고하기](https://github.com/WakaoLabs/wakao/issues) · 버전, 앱 이름, 역할, 지역, 파티 상태와 재현 순서를 알려 주세요. 스크린샷에서는 캐릭터명과 채팅을 가려 주세요.
 
 모의 환경에서 화면 전환과 거래 흐름을 확인했습니다. 실제 서버에서 두 계정 간 검색, 초대, 거래 내역과 평점 전송은 추가 확인이 필요합니다.
-
-<details>
-<summary>🧪 개발용 테스트 실행 방법</summary>
-
-저장소 최상위 폴더에서 Lua 5.1로 실행합니다.
-
-```sh
-lua5.1 tests/party.lua
-lua5.1 tests/eats.lua
-lua5.1 tests/launcher.lua
-```
-
-[호출과 파티](tests/party.lua) · [주문과 판매](tests/eats.lua) · [휴대폰과 앱 화면](tests/launcher.lua) · [첫 베타의 테스트 계획](docs/public/planning/ROADMAP.md)
-
-</details>
 
 <details>
 <summary>🎨 휴대폰 홈 화면 초기 시안</summary>
