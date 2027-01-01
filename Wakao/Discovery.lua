@@ -1,7 +1,8 @@
 -- The channel is a meeting point only. No chat text or addon payload is posted to it.
 local _,app=...
-local channel="WakaoTQueue"
-function app.makeDirectory(query,selfName)
+function app.makeDirectory(query,selfName,channel,status)
+    assert(channel and channel~="","a dedicated discovery channel is required")
+    status=status or app
     local owned,started,nextScan,nextProbe,cursor=false,nil,0,0,1
     local names,checked={},{}
     local roster=(C_ChatInfo and C_ChatInfo.GetChannelRosterInfo) or GetChannelRosterInfo
@@ -14,7 +15,7 @@ function app.makeDirectory(query,selfName)
         if owned and LeaveChannelByName and number() then pcall(LeaveChannelByName,channel) end
         owned,started,nextScan,cursor=false,nil,0,1
         names,checked={},{}
-        app.discoveryStatus=nil
+        status.discoveryStatus=nil
     end
     local function scan(id)
         -- The roster uses the chat pane row, not the numbered chat channel.
@@ -48,15 +49,17 @@ function app.makeDirectory(query,selfName)
             end
         end
         if not id then
-            app.discoveryStatus=now-started<5 and "기사 검색 채널 연결 중" or "채널 연결 불가 · 이름 조회 가능"
+            status.discoveryStatus=now-started<5 and "기사 검색 채널 연결 중" or "검색 채널 연결 불가 · 일반 파티에서 이용하세요."
             return
         end
-        if not search then app.discoveryStatus="기사 검색 대기 중"; return end
+        if not search then status.discoveryStatus="기사 검색 대기 중"; return end
         if now>=nextScan then
             nextScan=now+2
-            names=scan(id) or {}
+            local members=scan(id)
+            names=members or {}
             for name,at in pairs(checked) do if at<=now then checked[name]=nil end end
-            app.discoveryStatus=#names>1 and "대기 중인 기사 조회 중" or "기사 대기 중 · 이름 조회 가능"
+            status.discoveryStatus=members and "호출 가능한 기사를 찾고 있어요."
+                or "기사 목록을 불러오지 못했어요. 다시 시도 중이에요."
         end
         if now<nextProbe or #names==0 then return end
         for _=1,#names do
@@ -69,5 +72,22 @@ function app.makeDirectory(query,selfName)
             end
         end
     end
-    return tick,stop
+    -- A whisper supplies a name, not a unit token. Only answer a new request
+    -- from a player who is actually listed in our dedicated channel.
+    local checkedAt,members
+    local function listed(peer,canonical)
+        local id=number()
+        if not id then return false end
+        -- Share one roster read for requests arriving in the same frame.
+        local now=GetTime()
+        if now~=checkedAt then
+            checkedAt,members=now,{}
+            for _,name in ipairs(scan(id) or {}) do
+                local key=canonical(name)
+                if key then members[key]=true end
+            end
+        end
+        return members[peer]==true
+    end
+    return tick,stop,listed
 end

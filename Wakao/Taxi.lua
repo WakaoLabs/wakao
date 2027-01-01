@@ -95,7 +95,7 @@ function app.starBar(parent,x,y,size,gap)
         end
     end
 end
-function app.starPicker(parent,y)
+function app.starPicker(parent,y,buttonPrefix)
     local paint=app.starBar(parent,15,y+5,36,18)
     local controls={}
     local picked,onPick
@@ -106,7 +106,7 @@ function app.starPicker(parent,y)
                 paint(i)
                 onPick(i)
             end
-        end,"WakaoScore"..i)
+        end,(buttonPrefix or "WakaoScore")..i)
         b:SetScript("OnEnter",function() if onPick then paint(i) end end)
         b:SetScript("OnLeave",function() paint(picked) end)
         b:Hide()
@@ -179,6 +179,7 @@ local function leaveDetails()
 end
 function app.close()
     resetPages()
+    if app.eats then app.eats.close() end
     settingsScreen:Hide()
     settingsIcon:Show()
     waiting:Hide()
@@ -188,6 +189,7 @@ function app.close()
     icon:Show()
 end
 function app.back(toLauncher)
+    if app.eats and app.eats.back(toLauncher) then return true end
     if settingsScreen:IsShown() then app.close(); return true end
     if not screen:IsShown() then return false end
     if not toLauncher and sheet:IsShown() then leaveDetails()
@@ -284,6 +286,29 @@ for _, group in ipairs(groups) do
     end
 end
 
+-- Keep the old shared profile intact. Copy only compatible settings once per faction.
+function app.taxiProfile(db)
+    local side=app.rideFaction()
+    if not side then return end
+    if type(db.taxiByFaction)~="table" then db.taxiByFaction={} end
+    local profile=db.taxiByFaction[side]
+    if profile then return profile end
+    local old=type(db.taxi)=="table" and db.taxi or {}
+    local gate=type(old.portal)=="table" and old.portal or {}
+    local function allowed(name)
+        if searchKeys[name] and app.placeAllowed(name) then return name end
+    end
+    profile={favorites={},fee=old.fee,place=allowed(old.place),
+        portal={fee=gate.fee,place=allowed(gate.place)}}
+    if type(old.favorites)=="table" then
+        for _,name in ipairs(old.favorites) do
+            if allowed(name) then table.insert(profile.favorites,name) end
+        end
+    end
+    db.taxiByFaction[side]=profile
+    return profile
+end
+
 -- A single reusable detail page keeps the number of frames constant.
 local heading = label(sheet,44,0,224,42,"",15,ink,"LEFT")
 label(sheet,0,0,42,42,"<",18,blue)
@@ -376,6 +401,7 @@ local function favoriteIndex(name)
     for i,v in ipairs(data.favorites) do if v == name then return i end end
 end
 local function selectDestination(name)
+    if not app.placeAllowed(name) then return end
     destinationCard.city,destinationCard.portal=name,false
     local index = favoriteIndex(name)
     notice("목적지", "",
@@ -392,7 +418,10 @@ end
 local rows, matches, options, offset, choose = {}, {}, {}, 0, nil
 for i=1,9 do
     local y = 50+(i-1)*41
-    local row = hit(list,10,y,262,40,function() choose(matches[offset+i]) end,"WakaoResult"..i)
+    local row = hit(list,10,y,262,40,function()
+        local name=matches[offset+i]
+        if app.placeAllowed(name) then choose(name) end
+    end,"WakaoResult"..i)
     row.picture = place(row:CreateTexture(nil,"ARTWORK"),5,4,32,32)
     row.title = label(row,46,0,212,40,"",13,ink,"LEFT")
     box(list,14,y+40,254,1,gray)
@@ -415,7 +444,7 @@ local function filter()
     offset, matches = 0, {}
     for _,v in ipairs(options) do
         local key = searchKeys[v] or v:gsub("%s","")
-        if key:find(q,1,true) then matches[#matches+1] = v end
+        if app.placeAllowed(v) and key:find(q,1,true) then matches[#matches+1] = v end
     end
     render()
 end
@@ -451,6 +480,7 @@ local portalDestinations={
 }
 local passengerPortals
 local function selectPortal(city)
+    if not app.placeAllowed(city) then return end
         destinationCard.city,destinationCard.portal=city,true
         notice("마법사 차원문","", "다른 목적지 보기",passengerPortals)
         snapshot=function() return function() selectPortal(city) end end
@@ -473,8 +503,8 @@ local function alerts() if app.inbox then app.inbox() else notice("알림","새 
 local guideSteps = {
     {
         {"목적지 선택", "검색창에 지명을 입력하거나 대도시, 던전, 레이드, 필드에서 목적지를 고르세요."},
-        {"기사 선택", "이용하기를 누르면 대기 중인 기사를 찾아요. 목록이 비면 캐릭터명으로도 조회할 수 있어요."},
-        {"소환 요청", "목적지와 요금을 확인하고 소환을 요청하세요. 콜 접수 순서대로 기사가 요청을 확인해요."},
+        {"기사 선택", "이용하기를 누르면 기사를 자동으로 찾아요. 목록에서 기사를 선택하거나 자동 호출을 눌러 주세요."},
+        {"소환 요청", "목적지와 요금을 확인하고 소환을 요청하세요. 기사 한 명에게만 요청이 전달돼요."},
         {"소환 대기", "기사 이름을 확인한 뒤 파티 초대를 수락하세요. 소환 창에서 목적지도 확인하세요."},
         {"요금 지불", "목적지에 도착한 뒤 기사와 거래창을 여세요. 상대 이름을 확인하고 요청할 때 확인한 요금만 지불하세요."},
         {"거래 완료와 평가", "골드 거래가 끝났는지 확인한 후 기사에게 평가를 남겨 주세요."},
@@ -482,13 +512,13 @@ local guideSteps = {
     {
         {"기사 모드 전환", "홈에서 기사 모드를 선택하세요. 출근하려면 출근 버튼을 따로 눌러 주세요."},
         {"출근 준비", "소환할 장소와 요금을 설정하세요. 소환에 필요한 인원과 재료도 미리 확인하세요."},
-        {"출근", "장소와 요금을 확인하고 출근을 누르세요. 출근 시 전용 채널에서 검색돼요. 콜 대기 화면에서 끌 수 있어요."},
-        {"호출 접수", "요청 내용을 확인하고 수락하세요. 가장 먼저 들어온 요청부터 수락할 수 있어요."},
+        {"출근", "출근하면 같은 진영의 지도에 기사 정보가 표시돼요. 콜 멈추기나 퇴근으로 공유를 멈출 수 있어요."},
+        {"호출 접수", "먼저 도착한 호출 한 건만 받아요. 처리 중인 호출이 끝나면 새 호출을 받을 수 있어요."},
         {"소환 진행", "같은 파티의 승객을 직접 소환하세요. 승객이 목적지에 도착했는지 확인하세요."},
         {"요금 수령과 평가", "승객이 목적지에 도착한 뒤 요청 당시의 요금을 거래창에서 받으세요. 거래 완료 후 파티를 떠나기 전에 승객을 평가하세요."},
     },
     {
-        {"차원문 목적지 선택","이용자 모드에서 지도 보기를 열고 차원문 목적지를 누르세요. 얼라이언스와 호드 대도시를 모두 선택할 수 있어요."},
+        {"차원문 목적지 선택","지도 보기에서 목적지 검색을 누르고 대도시를 고르세요. 차원문(선불)을 선택하면 내 주변의 기사가 보여요."},
         {"마법사와 만나기","차원문은 마법사가 있는 곳에 열려요. 만날 장소와 요금을 정하고 그곳으로 이동하세요."},
         {"파티와 목적지 확인","마법사와 같은 파티에 들어가세요. 상대 캐릭터 이름과 도착할 도시, 요금을 다시 확인하세요."},
         {"차원문 열기 전 선불 결제","마법사와 거래창을 열고 약속한 골드를 먼저 건네세요. 거래가 완료되면 차원문을 열어 달라고 하세요."},
@@ -575,58 +605,93 @@ do
     end)
 end
 -- Profile.tga contains illustrations only. Player identity comes from the client.
-local function sprite(x,y,w,h,u,v,sw,sh)
-    local t=place(profile:CreateTexture(nil,"ARTWORK"),x,y,w,h)
-    t:SetTexture(media.."Profile")
-    t:SetTexCoord(u/512,(u+sw)/512,v/512,(v+sh)/512)
-    return t
+function app.buildProfile(profile,brand,titles,roles,customTotals)
+    local function sprite(x,y,w,h,u,v,sw,sh)
+        local t=place(profile:CreateTexture(nil,"ARTWORK"),x,y,w,h)
+        t:SetTexture(media.."Profile")
+        t:SetTexCoord(u/512,(u+sw)/512,v/512,(v+sh)/512)
+        return t
+    end
+    label(profile,12,0,124,40,"내 정보",18,ink,"LEFT")
+    if brand then
+        local mark=place(profile:CreateTexture(nil,"ARTWORK"),153,10,20,20)
+        mark:SetTexture(media.."Phone")
+        mark:SetTexCoord(100/256,157/256,333/512,391/512)
+        label(profile,178,0,101,40,brand,13,ink,"LEFT")
+    else
+        logo(profile,175,10,20)
+        label(profile,200,0,78,40,"WAKAO T",13,ink,"LEFT")
+    end
+    local sky={.87,.93,1}
+    box(profile,0,41,282,107,sky)
+    sprite(202,41,80,107,5,5,158,214)
+    local mist=place(profile:CreateTexture(nil,"ARTWORK",nil,1),202,41,48,107)
+    if mist.SetGradient and CreateColor then
+        mist:SetColorTexture(1,1,1)
+        mist:SetGradient("HORIZONTAL",CreateColor(.87,.93,1,1),CreateColor(.87,.93,1,0))
+    end
+    local function circle(size,order)
+        local t=place(profile:CreateTexture(nil,"ARTWORK",nil,order),46-size/2,94-size/2,size,size)
+        local mask=profile:CreateMaskTexture()
+        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
+        mask:SetAllPoints(t)
+        t:AddMaskTexture(mask)
+        return t
+    end
+    circle(76,1):SetColorTexture(1,1,1)
+    local ring=circle(72,2)
+    local portrait=circle(66,3)
+    local playerName=label(profile,92,54,171,26,"",16,ink,"LEFT")
+    local levelClass=label(profile,92,80,156,20,"",12,ink,"LEFT")
+    local affiliation=label(profile,92,96,145,32,"",11,ink,"LEFT")
+    affiliation:SetWordWrap(true)
+    local function updateIdentity()
+        if not profile:IsShown() then return end
+        local className,token=UnitClass("player")
+        local c=RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+        if c then ring:SetColorTexture(c.r,c.g,c.b) else ring:SetColorTexture(unpack(blue)) end
+        playerName:SetText(UnitName("player") or "")
+        levelClass:SetText(string.format("Lv. %d  ·  %s",UnitLevel("player"),className or ""))
+        local realm,guild=GetRealmName() or "",GetGuildInfo("player")
+        affiliation:SetText(guild and guild~="" and realm.."  ·  "..guild or realm)
+        if SetPortraitTexture then SetPortraitTexture(portrait,"player")
+        else portrait:SetTexture(media.."Icon") end
+    end
+    profile:SetScript("OnShow",updateIdentity)
+    profile:RegisterEvent("UNIT_PORTRAIT_UPDATE")
+    profile:RegisterEvent("UNIT_LEVEL")
+    profile:RegisterEvent("PLAYER_GUILD_UPDATE")
+    profile:SetScript("OnEvent",function(_,event,unit)
+        if event=="PLAYER_GUILD_UPDATE" or unit=="player" then updateIdentity() end
+    end)
+    label(profile,11,152,238,28,"나의 이용 현황",14,ink,"LEFT")
+    box(profile,140,187,1,104,gray)
+    local totals,stars={},{}
+    if customTotals then
+        totals=customTotals(profile,titles)
+    else
+        box(profile,10,238,262,1,gray)
+        for i,title in ipairs(titles) do
+            local col,row=(i-1)%2,math.floor((i-1)/2)
+            local x,y=12+col*136,181+row*57
+            sprite(x,y+5,46,46,173+col*104,5+row*104,94,94)
+            label(profile,x+53,y+6,75,19,title,11,ink,"LEFT")
+            totals[i]=label(profile,x+53,y+25,75,22,row==0 and "0회" or "0골드",15,ink,"LEFT")
+        end
+    end
+    box(profile,8,300,266,32,pale)
+    for i,role in ipairs(roles) do
+        local x=14+(i-1)*132
+        label(profile,x,301,118,14,role,10,ink,"LEFT")
+        stars[i]=label(profile,x+66,315,56,16,"평가 없음",10,ink,"LEFT")
+        stars["bar"..i]=app.starBar(profile,x,317,12,1)
+        stars["bar"..i](0)
+    end
+    return totals,stars,sprite
 end
-label(profile,12,0,124,40,"내 정보",18,ink,"LEFT")
-logo(profile,175,10,20)
-label(profile,200,0,78,40,"WAKAO T",13,ink,"LEFT")
-local sky={.87,.93,1}
-box(profile,0,41,282,107,sky)
-sprite(202,41,80,107,5,5,158,214)
-local mist=place(profile:CreateTexture(nil,"ARTWORK",nil,1),202,41,48,107)
-if mist.SetGradient and CreateColor then
-    mist:SetColorTexture(1,1,1)
-    mist:SetGradient("HORIZONTAL",CreateColor(.87,.93,1,1),CreateColor(.87,.93,1,0))
-end
-
-local function circle(size,order)
-    local t=place(profile:CreateTexture(nil,"ARTWORK",nil,order),46-size/2,94-size/2,size,size)
-    local mask=profile:CreateMaskTexture()
-    mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
-    mask:SetAllPoints(t)
-    t:AddMaskTexture(mask)
-    return t
-end
-circle(76,1):SetColorTexture(1,1,1)
-local ring=circle(72,2)
-local portrait=circle(66,3)
-local playerName=label(profile,92,54,171,26,"",16,ink,"LEFT")
-local levelClass=label(profile,92,80,156,20,"",12,ink,"LEFT")
-local affiliation=label(profile,92,96,145,32,"",11,ink,"LEFT")
-affiliation:SetWordWrap(true)
-local function updateIdentity()
-    if not profile:IsShown() then return end
-    local className,token=UnitClass("player")
-    local c=RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
-    if c then ring:SetColorTexture(c.r,c.g,c.b) else ring:SetColorTexture(unpack(blue)) end
-    playerName:SetText(UnitName("player") or "")
-    levelClass:SetText(string.format("Lv. %d  ·  %s",UnitLevel("player"),className or ""))
-    local realm,guild=GetRealmName() or "",GetGuildInfo("player")
-    affiliation:SetText(guild and guild~="" and realm.."  ·  "..guild or realm)
-    if SetPortraitTexture then SetPortraitTexture(portrait,"player")
-    else portrait:SetTexture(media.."Icon") end
-end
-profile:SetScript("OnShow",updateIdentity)
-profile:RegisterEvent("UNIT_PORTRAIT_UPDATE")
-profile:RegisterEvent("UNIT_LEVEL")
-profile:RegisterEvent("PLAYER_GUILD_UPDATE")
-profile:SetScript("OnEvent",function(_,event,unit)
-    if event=="PLAYER_GUILD_UPDATE" or unit=="player" then updateIdentity() end
-end)
+local totals,stars,sprite=app.buildProfile(profile,nil,
+    {"소환 이용","소환 제공","총지출","총수익"},{"승객 평점","기사 평점"})
+local shift={}
 info=function()
     resetPages()
     sheet:Hide()
@@ -635,25 +700,6 @@ info=function()
     profile:Show()
 end
 
-label(profile,11,152,238,28,"나의 이용 현황",14,ink,"LEFT")
-box(profile,140,187,1,104,gray)
-box(profile,10,238,262,1,gray)
-local totals,stars,shift={},{},{}
-for i,title in ipairs({"소환 이용","소환 제공","총지출","총수익"}) do
-    local col,row=(i-1)%2,math.floor((i-1)/2)
-    local x,y=12+col*136,181+row*57
-    sprite(x,y+5,46,46,173+col*104,5+row*104,94,94)
-    label(profile,x+53,y+6,75,19,title,11,ink,"LEFT")
-    totals[i]=label(profile,x+53,y+25,75,22,row==0 and "0회" or "0골드",15,ink,"LEFT")
-end
-box(profile,8,300,266,32,pale)
-for i,role in ipairs({"승객 평점","기사 평점"}) do
-    local x=14+(i-1)*132
-    label(profile,x,301,118,14,role,10,ink,"LEFT")
-    stars[i]=label(profile,x+66,315,56,16,"평가 없음",10,ink,"LEFT")
-    stars["bar"..i]=app.starBar(profile,x,317,12,1)
-    stars["bar"..i](0)
-end
 local function ledger()
     app.ledger()
 end
@@ -769,21 +815,27 @@ for i,uv in ipairs(services) do
 end
 app.registerSettings("taxi","와카오 T",{
     sound=true,startSound=true,requestSound=true,master=false,
-    worldMap=true,drivers=true,coords=true,allowSharing=true,
+    worldMap=true,drivers=true,coords=true,allowSharing=true,shareLocation=true,shareDestination=true,
 },{
         {"알림",
             {"sound","와카오 T 알림음","앱 전체의 알림음을 켜거나 꺼요."},
-            {"startSound","콜 대기 시작음","출근하거나 콜을 다시 받을 때 울려요."},
-            {"requestSound","새 요청 알림음","요청 수신 시 소리로 알려요."},
+            {"requestSound","매칭 알림음","기사와 이용자가 매칭되면 한 번 울려요."},
+            {"startSound","출근 알림음","출근할 때 한 번 울려요. 콜 재개는 무음이에요."},
             {"master","재생 채널","주 음량 또는 효과음 설정을 따라요."}},
         {"지도",
             {"worldMap","월드맵 연동","월드맵 핀과 지역 선택 버튼을 표시해요."},
-            {"drivers","파티 기사 표시","두 지도에 기사와 요금을 표시해요."},
+            {"drivers","기사 표시","내 주변과 목적지 지도에 기사와 요금을 표시해요."},
             {"coords","내 좌표 표시","앱 지도에 현재 좌표를 표시해요."},
-            {"allowSharing","파티 공유 허용","출근하면 파티 밖 기사 검색에 표시돼요."}},
+            {"allowSharing","기사 정보 공유","출근하면 같은 진영에만 서비스와 요금을 알려요."}},
+        {"위치 공유",
+            {"shareLocation","내 주변 위치 공유","같은 지역의 아군에게 내 위치를 표시해요."},
+            {"shareDestination","소환 목적지 위치 공유","내 소환 장소를 찾는 다른 지역 아군에게 위치를 표시해요."}},
     }
 )
-settingsIcon=app.buildSettings(settingsScreen,systemBars,place,box,hit,label,function() icon:Hide() end)
+settingsIcon=app.buildSettings(settingsScreen,systemBars,place,box,hit,label,function()
+    icon:Hide()
+    if app.eats then app.eats.hide() end
+end)
 label(rider,5,257,134,26,"전체 목적지",12,ink)
 hit(rider,5,257,134,26,function() browse("전체 목적지") end,"WakaoAllPlaces")
 box(rider,140,262,1,16,gray)
@@ -848,13 +900,13 @@ local function settings()
     return portal and data.portal or data
 end
 local function playCallSound(key)
-    if app.option("sound","taxi") and app.option(key,"taxi") then
-        return PlaySound(SOUNDKIT.READY_CHECK,app.option("master","taxi") and "Master" or "SFX")
+    if not app.option("sound","taxi") or not app.option(key,"taxi") then return end
+    local channel=app.option("master","taxi") and "Master" or "SFX"
+    if PlaySoundFile then
+        local played,handle=PlaySoundFile(media.."Call.ogg",channel)
+        if played~=false then return played,handle end
     end
-end
--- The dispatch receiver should pass only new requests addressed to this driver.
-function app.onIncomingCall()
-    if duty=="active" then return playCallSound("requestSound") end
+    return PlaySound(SOUNDKIT.READY_CHECK,channel)
 end
 box(driver,6,146,270,34,card)
 local status=label(driver,144,304,121,28,"",10,{1,.83,.25},"RIGHT")
@@ -870,6 +922,7 @@ local function canEdit()
     return false
 end
 local function canOffer(city)
+    if not app.placeAllowed(city) then return false end
     for _,v in ipairs(portalDestinations) do if v==city then return true end end
     return false
 end
@@ -942,9 +995,16 @@ local function startDuty()
     if portal and (not app.zone or app.zone=="") then return notice("차원문","현재 위치를 확인한 뒤 다시 시도하세요.") end
     local target=settings().place or app.zone
     if not target or target=="" then return setPlace() end
+    if not app.localServiceAllowed(app.zone) then
+        return notice("출근","현재 위치에서는 우리 진영의 서비스를 제공할 수 없어요.")
+    end
+    if not app.placeAllowed(target) then
+        return notice("목적지 선택","우리 진영이 이용할 수 있는 장소를 선택해 주세요.","장소 선택",setPlace)
+    end
+    local startingShift=duty=="off"
     duty,activePlace,activeOrigin="active",target,app.zone
     showWaiting(true)
-    playCallSound("startSound")
+    if startingShift and duty=="active" then playCallSound("startSound") end
 end
 local function dutyButton(x,w,title,fn,name,color)
     local b=hit(driver,x,249,w,42,fn,name)
@@ -971,8 +1031,8 @@ for i,title in ipairs({"오늘 수익","소환 완료","시간당 수익","평�
     end
 end
 box(driver,6,433,270,31,card)
-label(driver,16,433,250,31,"대기열 관리",12,white,"LEFT")
-app.badge=label(driver,175,433,89,31,"0명",11,pale,"RIGHT")
+label(driver,16,433,250,31,"호출 현황",12,white,"LEFT")
+app.badge=label(driver,175,433,89,31,"출근 전",11,pale,"RIGHT")
 hit(driver,6,433,270,31,function() app.calls() end)
 
 local refreshWaiting
@@ -1002,7 +1062,7 @@ do
     box(waiting,10,41,262,184,charcoal)
     box(waiting,11,42,260,182,{.042,.048,.061})
     waiting.glow=box(waiting,11,42,1,182,{.16,.13,.055})
-    local title=label(waiting,12,80,258,42,"",26,yellow)
+    app.callTitle=label(waiting,12,80,258,42,"",26,yellow)
     local rail=box(waiting,57,132,barWidth,6,{.32,.29,.19})
     waiting.progress=box(waiting,57,132,1,6,yellow)
     waiting.progress:SetDrawLayer("ARTWORK")
@@ -1024,7 +1084,7 @@ do
     local resume=hit(waiting,10,238,262,58,startDuty,"WakaoResume")
     box(resume,0,0,262,58,yellow)
     label(resume,0,0,262,58,"콜 받기",19,ink)
-    label(waiting,10,343,130,42,"콜 리스트",14,muted)
+    label(waiting,10,343,130,42,"호출 보기",14,muted)
     box(waiting,140,355,1,18,charcoal)
     label(waiting,142,343,130,42,"서비스 설정",14,muted)
     hit(waiting,10,343,130,42,function()
@@ -1033,23 +1093,6 @@ do
     hit(waiting,142,343,130,42,function()
         if canEdit() then operator() end
     end,"WakaoDutySettings")
-    box(waiting,10,404,262,42,charcoal)
-    local shareText=label(waiting,12,404,258,42,"",12,pale)
-    hit(waiting,10,404,262,42,function()
-        if not app.option("allowSharing","taxi") then
-            notice("파티 지도 공유","휴대폰 설정의 와카오 T 지도 탭에서 파티 공유를 허용해 주세요.")
-        elseif app.mapSharing() then
-            app.toggleMapSharing()
-            app.refresh()
-        elseif not app.toggleMapSharing or not IsInGroup or not IsInGroup() or IsInRaid() or IsInGroup(2) then
-            notice("기사 표시","일반 파티에서만 기사 정보를 공유할 수 있어요.")
-        elseif duty=="active" then
-            notice("파티 지도 공유","일반 파티에 목적지와 요금을 공유해요. 호출과 평점도 파티 애드온 메시지로 전달돼요. 같은 버전을 사용하세요.","파티에 공유하기",function()
-                if duty=="active" and not app.mapSharing() then app.toggleMapSharing() end
-                showWaiting()
-            end)
-        end
-    end,"WakaoMapShare")
 
     local track=box(waiting,10,458,262,54,charcoal)
     local hint=label(waiting,60,458,202,54,"밀어서 퇴근",17,white)
@@ -1090,8 +1133,6 @@ do
     waiting:SetScript("OnHide",reset)
     refreshWaiting=function(name)
         local active=duty=="active"
-        shareText:SetText(not app.option("allowSharing","taxi") and "파티 지도 공유 차단됨" or app.mapSharing() and "파티 지도 공유 끄기" or active and "파티 지도에 내 기사 정보 공유" or "콜 대기 중에 공유할 수 있어요.")
-        title:SetText(active and "콜 대기중" or "콜 멈춤")
         if portal then
             route:SetText(name.." > "..(data.portal.place or "목적지 선택"))
         else
@@ -1127,17 +1168,21 @@ local function serviceZone()
     local area=GetZoneText()
     return hubs[area] and area or name,sub
 end
-local previousDuty="off"
+function app.pauseForZone()
+    -- The network stops both kinds of sharing even when the phone is closed.
+    if duty=="active" then
+        duty="paused"
+        app.refresh()
+    end
+end
 function app.refresh(clockText)
     local sub
     if screen:IsShown() then app.zone,sub=serviceZone() end
     if duty=="active" and (portal or not data.place) and activeOrigin~=app.zone then duty="paused" end
-    if duty~=previousDuty then
-        previousDuty=duty
-        if app.mapSharing and app.mapSharing() and duty~="active" then app.toggleMapSharing() end
-    end
     if app.syncRide then app.syncRide(duty) end
-    if not screen:IsShown() and not settingsScreen:IsShown() then return end
+    if app.eats and app.eats.visible() then
+        app.eats.refresh()
+    elseif not screen:IsShown() and not settingsScreen:IsShown() then return end
     local time = clockText or app.phoneTime()
     for _,clock in ipairs(clocks) do clock:SetText(time) end
     if not screen:IsShown() then return end
@@ -1147,7 +1192,9 @@ function app.refresh(clockText)
         origin:SetText(zoneSlot(sub) and sub or name)
     end
     here:SetText(name)
-    status:SetText(duty=="active" and (app.mapSharing() and "파티 공유 중" or "근무 중 (나만 보기)") or duty=="paused" and "일시정지" or "출근 전")
+    local visibility=app.recruiting and "같은 진영에 공유 중" or "근무 중 (나만 보기)"
+    if app.dispatch and app.dispatch.trip then visibility="호출 처리 중" end
+    status:SetText(duty=="active" and visibility or duty=="paused" and "일시정지" or "출근 전")
     start:SetShown(duty=="off")
     reopen:SetShown(duty~="off")
     if waiting:IsShown() then refreshWaiting(name) end
@@ -1155,22 +1202,25 @@ function app.refresh(clockText)
     serviceMarks[2]:SetShown(portal)
     placeLabel:SetText(portal and "차원문 목적지" or "소환 장소")
     feeLabel:SetText(portal and "선불 요금" or "소환 요금")
-    destination:SetText((settings().place or (portal and "목적지 선택" or name.." (자동)")).."  >")
+    destination:SetText((settings().place or ((portal or not app.localServiceAllowed(app.zone)) and "목적지 선택" or name.." (자동)")).."  >")
     fee:SetText(fareText().."  >")
 end
 local function launch()
+    data=app.taxiProfile(WakaoDB)
+    if not data then
+        print("와카오 T · 진영을 확인한 후 다시 열어 주세요.")
+        return
+    end
+    if app.eats then app.eats.hide() end
     settingsScreen:Hide()
     settingsIcon:Hide()
-    WakaoDB.taxi = WakaoDB.taxi or {favorites={}}
-    data = WakaoDB.taxi
-    data.portal=data.portal or {}
     icon:Hide()
     screen:Show()
     passenger()
 end
-app.mountMap(sheet,detail,search,passengerPortals,
+app.mountMap(sheet,detail,browse,
     place,label,hit,box,destinations,function()
-        if duty=="active" and (portal or data.place or app.zone==activePlace) then
+        if duty=="active" and app.placeAllowed(activePlace) and app.localServiceAllowed(app.zone) and (portal or data.place or app.zone==activePlace) then
             return activePlace,portal,settings().fee
         end
     end,function(city,isPortal)
@@ -1179,11 +1229,18 @@ app.mountMap(sheet,detail,search,passengerPortals,
         if isPortal then selectPortal(city) else selectDestination(city) end
     end,portalDestinations)
 if app.mountRides then
-    app.mountRides({sheet=sheet,screen=screen,waiting=waiting,phone=phone,detail=detail,
+    app.mountRides({media=media,sheet=sheet,screen=screen,phone=phone,detail=detail,
         label=label,hit=hit,box=box,place=place,launch=launch,notice=notice,
+        playMatchSound=function() playCallSound("requestSound") end,
         totals=totals,stars=stars,shift=shift,profile=profile,driver=driver,
-        browse=browse,selectCity=selectDestination,selectPortal=selectPortal,
-        back=leaveDetails,home=passenger,operator=operator,showWaiting=showWaiting})
+        browse=browse,selectCity=selectDestination,selectPortal=selectPortal,showPlace=showPlace,
+        back=leaveDetails,home=passenger,operator=operator})
 end
 icon = hit(phone,32,381,76,97,launch,"WakaoTaxiIcon")
 icon:SetFrameLevel(phone:GetFrameLevel()+1)
+if app.mountEats then
+    app.eats=app.mountEats(phoneScreen,systemBars,place,box,label,hit,function()
+        icon:Hide()
+        settingsIcon:Hide()
+    end)
+end

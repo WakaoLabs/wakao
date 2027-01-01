@@ -15,7 +15,7 @@ app.registerSettings("phone","공통",{
             {"locked","휴대폰 위치 고정","드래그로 이동하지 않아요."},
             {"minimap","미니맵 아이콘","숨겨도 /와카오 로 열 수 있어요."},
             {"reduceMotion","동작 줄이기","지도 파동과 대기 막대를 멈춰요."},
-            {"position","위치 초기화","휴대폰과 미니맵 아이콘을 옮겨요."}},
+            {"position","위치 초기화","휴대폰, 미니맵, 월드맵 버튼 위치를 복원해요."}},
 })
 local function loadPreferences(db)
     if type(db.apps)~="table" then db.apps={} end
@@ -243,13 +243,11 @@ local function createLauncher()
         button:SetShown(app.option("minimap"))
         phone:SetScale(app.option("scale")/100)
         if phone:IsShown() then restore() end
-        if app.mapSharing and app.mapSharing() and not app.option("allowSharing","taxi") then
-            app.toggleMapSharing()
-        end
         if app.refresh then app.refresh() end
     end
     function app.resetPosition()
         WakaoDB.position,WakaoDB.minimapAngle=nil,nil
+        WakaoDB.worldMapButton=nil
         angle=math.rad(135)
         position()
         restore()

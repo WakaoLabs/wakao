@@ -1,9 +1,9 @@
 ## Interface: 16001
 ## Title: Wakao
 ## Author: WakaoLabs
-## Version: 0.1.0-beta
-## Notes: WAKAO T - Summons and mage portals
-## Notes-koKR: 와카오 T 소환 및 차원문 · /와카오 또는 /wakao
+## Version: 0.2.0-beta
+## Notes: WAKAO T and WAPANG EATS - summons, mage portals and local orders
+## Notes-koKR: 와카오 T 소환·차원문과 와팡이츠 주문·판매 · /와카오 또는 /wakao
 ## SavedVariables: WakaoDB
 
 Wakao.lua
@@ -12,4 +12,6 @@ Discovery.lua
 Party.lua
 RideUI.lua
 Map.lua
+EatsOrders.lua
+Eats.lua
 Taxi.lua
